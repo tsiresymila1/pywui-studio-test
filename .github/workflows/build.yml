@@ -13,8 +13,10 @@ on:
         description: The name of this run
         default: Build
 
-permissions: { contents: read }
-concurrency: build
+# to publish what was built, as a release of this repository
+permissions: { contents: write }
+# a new build takes the place of one that still waits
+concurrency: { group: build, cancel-in-progress: true }
 
 defaults:
   run: { shell: bash }
@@ -53,6 +55,7 @@ jobs:
       matrix: { include: "${{ fromJSON(needs.plan.outputs.computers) }}" }
     steps:
       - uses: actions/checkout@v7
+        with: { persist-credentials: false }
       - uses: astral-sh/setup-uv@v10.4.2
       - uses: actions/setup-node@v7
         with: { node-version: 22 }
@@ -70,16 +73,21 @@ jobs:
         run: uv sync
       - name: Build the app
         run: uv run pywui build -b "${{ matrix.bundles }}"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.name }}
-          path: |
-            target/bundle/*/*.dmg
-            target/bundle/*/*.AppImage
-            target/bundle/*/*.deb
-            target/bundle/*/*-setup.exe
-          if-no-files-found: error
-          retention-days: 3
+      # at once: nobody waits for the slowest system
+      - name: Publish the files
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: |
+          mkdir -p "built/${{ matrix.name }}"
+          find target/bundle -maxdepth 2 -type f \( -name "*.dmg" -o -name "*.AppImage" -o -name "*.deb" -o -name "*-setup.exe" \) -exec cp {} "built/${{ matrix.name }}/" \;
+          uv run pywui ci collect built release
+          version=$(grep -m1 '^version' src-python/*/app.toml | cut -d'"' -f2)
+          for i in 1 2 3 4; do
+            # another system may be making it right now
+            gh release view "v$version" > /dev/null 2>&1 || gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" --notes "Built by Pywui Studio." || true
+            gh release upload "v$version" release/* --clobber && exit 0
+            sleep 5
+          done
+          exit 1
 
   android:
     if: contains(format(',{0},', inputs.systems), ',android,')
@@ -93,6 +101,7 @@ jobs:
       PYWUI_ANDROID_KEY_ALIAS: upload
     steps:
       - uses: actions/checkout@v7
+        with: { persist-credentials: false }
       - uses: astral-sh/setup-uv@v10.4.2
       - uses: actions/setup-node@v7
         with: { node-version: 22 }
@@ -123,28 +132,18 @@ jobs:
             uv run pywui android build --apk  # to install it directly
           fi
           find src-android/app/build/outputs \( -name "*.apk" -o -name "*.aab" \) -exec cp {} android/ \;
-      - uses: actions/upload-artifact@v7
-        with:
-          name: android
-          path: android/*
-          if-no-files-found: error
-          retention-days: 3
-
-  release:
-    # what was built is published, also when another system failed
-    if: ${{ !cancelled() && (needs.computer.result == 'success' || needs.computer.result == 'failure' || needs.android.result == 'success') }}
-    needs: [computer, android]
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
-      - uses: actions/download-artifact@v8
-        with: { path: built }
+      # at once: nobody waits for the slowest system
       - name: Publish the files
-        env: { GH_TOKEN: "${{ github.token }}" }
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
         run: |
-          uvx "pywui-cli>=0.17.0" ci collect built release
-          version=$(python3 -c 'import glob, tomllib; print(tomllib.load(open(glob.glob("src-python/*/app.toml")[0], "rb"))["version"])')
-          gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" --notes "Built by Pywui Studio." || true
-          gh release upload "v$version" release/* --clobber
+          mkdir -p "built/android"
+          cp android/* built/android/
+          uv run pywui ci collect built release
+          version=$(grep -m1 '^version' src-python/*/app.toml | cut -d'"' -f2)
+          for i in 1 2 3 4; do
+            # another system may be making it right now
+            gh release view "v$version" > /dev/null 2>&1 || gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" --notes "Built by Pywui Studio." || true
+            gh release upload "v$version" release/* --clobber && exit 0
+            sleep 5
+          done
+          exit 1

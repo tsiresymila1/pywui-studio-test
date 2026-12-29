@@ -1,5 +1,4 @@
-const wrong: number = 'text'
-  import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Channel, listen } from "pywui";
 // the typed client generated from the Python commands (`pywui gen-ts`)
 import * as api from "./client/apiClient";
