@@ -1,0 +1,708 @@
+/* One page, three looks: a sidebar on a computer; on a phone, the tabs, the lists and the
+   buttons of iOS or of Android. `shell.ts` writes the system in `data-platform`. */
+
+/* --- colors ------------------------------------------------------------------ */
+
+:root {
+  color-scheme: light dark;
+  --background: #ffffff;
+  --card: #f4f4f6;
+  --bar: #f4f4f6; /* the sidebar, or the tabs */
+  --field: #ffffff;
+  --line: #dcdce0;
+  --text: #1c1c1e;
+  --quiet: #65656b;
+  --accent: #0a66d8;
+  --on-accent: #ffffff;
+  --radius: 6px;
+  --control: 32px; /* height of the buttons and fields */
+  --row: 44px;
+  font: 14px/1.45 system-ui, sans-serif;
+  color: var(--text);
+  background: var(--background);
+}
+
+:root[data-platform="ios"] {
+  --background: #f2f2f7;
+  --card: #ffffff;
+  --bar: rgba(249, 249, 249, 0.8);
+  --field: #ffffff;
+  --line: rgba(60, 60, 67, 0.18);
+  --text: #000000;
+  --quiet: #6c6c72;
+  --accent: #007aff;
+  --radius: 12px;
+  --control: 50px;
+  --row: 50px;
+  font: 17px/1.35 -apple-system, system-ui, sans-serif;
+}
+
+:root[data-platform="android"] {
+  --background: #f9f9ff;
+  --card: #eceef7;
+  --bar: #f9f9ff;
+  --field: #e2e4ee;
+  --line: transparent;
+  --text: #191c20;
+  --quiet: #44474e;
+  --accent: #3b5f98;
+  --on-accent: #ffffff;
+  --radius: 16px;
+  --control: 48px;
+  --row: 60px;
+  font: 16px/1.45 Roboto, system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e;
+    --card: #29292c;
+    --bar: #252528;
+    --field: #1c1c1e;
+    --line: #3d3d41;
+    --text: #f2f2f4;
+    --quiet: #a5a5ac;
+    --accent: #6cb0ff;
+    --on-accent: #10243c;
+  }
+
+  :root[data-platform="ios"] {
+    --background: #000000;
+    --card: #1c1c1e;
+    --bar: rgba(22, 22, 24, 0.8);
+    --field: #1c1c1e;
+    --line: rgba(84, 84, 88, 0.6);
+    --text: #ffffff;
+    --quiet: #98989f;
+    --accent: #0a84ff;
+    --on-accent: #ffffff;
+  }
+
+  :root[data-platform="android"] {
+    --background: #111318;
+    --card: #1d2024;
+    --bar: #111318;
+    --field: #282a2f;
+    --line: transparent;
+    --text: #e2e2e9;
+    --quiet: #c4c6d0;
+    --accent: #abc7ff;
+    --on-accent: #0b305f;
+  }
+}
+
+/* --- the shape on a computer --------------------------------------------------- */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.app {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  height: 100vh;
+  height: 100dvh;
+}
+
+[data-platform="ios"] .app {
+  height: var(--screen, 100vh); /* 100dvh leaves out the bars; --screen: shell.ts, with the keyboard */
+}
+
+nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 8px;
+  background: var(--bar);
+  border-right: 1px solid var(--line);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+nav a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  color: inherit;
+  text-decoration: none;
+}
+
+nav a:hover {
+  background: var(--line);
+}
+
+nav a[aria-current="page"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 24px 32px;
+}
+
+main > * {
+  width: 100%;
+  max-width: 560px;
+}
+
+/* --- what the pages are made of ------------------------------------------------ */
+
+h1 {
+  margin: 0 0 16px;
+  font-size: 1.6rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  margin: 20px 0 8px;
+  color: var(--quiet);
+  font-size: 0.93em;
+  font-weight: 500;
+}
+
+p {
+  margin: 0;
+}
+
+.quiet {
+  color: var(--quiet);
+}
+
+/* a group of lines */
+.list {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: calc(var(--radius) + 4px);
+  background: var(--card);
+  list-style: none;
+}
+
+.list > * {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--row);
+  padding: 4px 16px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.list > * + *::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.list a::after {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: var(--quiet);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5l7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5l7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: 0.6;
+}
+
+.list a > :first-child {
+  flex: 1;
+}
+
+.list label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: inherit;
+  overflow-wrap: anywhere;
+}
+
+.list :checked + span {
+  color: var(--quiet);
+  text-decoration: line-through;
+}
+
+.empty {
+  margin: auto 0;
+  padding: 32px;
+  color: var(--quiet);
+  text-align: center;
+}
+
+/* a field and its button; `.composer` is the one that adds to a list */
+form {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.composer {
+  order: -1; /* over the list; under it on a phone */
+  margin: 0 auto 16px 0;
+}
+
+h1 {
+  order: -2;
+}
+
+input:not([type="checkbox"]) {
+  flex: 1;
+  min-width: 0;
+  height: var(--control);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--field);
+  color: inherit;
+  font: inherit;
+}
+
+input::placeholder {
+  color: var(--quiet);
+  opacity: 0.8;
+}
+
+input[type="checkbox"] {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 2px solid var(--quiet);
+  border-radius: 5px;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+input[type="checkbox"]:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+input[type="checkbox"]:checked::before {
+  content: "";
+  width: 80%;
+  height: 80%;
+  background: var(--on-accent);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+button {
+  position: relative;
+  height: var(--control);
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: opacity 0.1s, transform 0.1s;
+}
+
+button:active {
+  opacity: 0.7;
+}
+
+.remove {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: none;
+}
+
+.remove::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  background: var(--quiet);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+progress {
+  width: 40%;
+  height: 6px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--track);
+  appearance: none;
+  -webkit-appearance: none;
+  overflow: hidden;
+  --track: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+progress::-webkit-progress-bar {
+  background: none;
+}
+
+progress::-webkit-progress-value {
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 0.2s;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* with a mouse, the button to remove appears on its line */
+@media (hover: hover) {
+  .list li:not(:hover) .remove:not(:focus-visible) {
+    opacity: 0;
+  }
+}
+
+/* --- the shape on a phone, or in a narrow window --------------------------------- */
+
+@media (max-width: 600px) {
+  .app {
+    display: flex;
+    flex-direction: column;
+  }
+
+  main {
+    flex: 1;
+    min-height: 0;
+    padding: 12px 16px 16px;
+    animation: page 0.18s ease-out;
+  }
+
+  h1 {
+    margin: 8px 0 16px;
+    font-size: 2rem;
+  }
+
+  h2 {
+    padding: 0 16px;
+  }
+
+  nav {
+    order: 1; /* under the page */
+    flex: none;
+    flex-direction: row;
+    gap: 0;
+    padding: 6px 0;
+    border-top: 1px solid var(--line);
+    border-right: 0;
+  }
+
+  nav a,
+  nav a:hover,
+  nav a[aria-current="page"] {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    min-height: 48px;
+    padding: 0;
+    background: none;
+    color: var(--quiet);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  nav a[aria-current="page"] {
+    color: var(--accent);
+  }
+
+  /* like in the apps of messages: under the thumb, and it stays there */
+  .composer {
+    position: sticky;
+    bottom: -16px;
+    order: 1;
+    align-items: center;
+    margin: auto -16px -16px;
+    padding: 10px 16px;
+    width: auto;
+    max-width: none;
+    background: var(--background);
+  }
+
+  .composer input {
+    border-radius: 999px;
+    padding: 0 18px;
+  }
+
+  .composer button {
+    flex: none;
+    width: var(--control);
+    padding: 0;
+    border-radius: 50%;
+    font-size: 0; /* its word is for the screen readers */
+  }
+
+  .composer button::before {
+    content: "";
+    position: absolute;
+    inset: 25%;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+
+  /* the keyboard is open: its place goes to the page */
+  .app:has(input:not([type="checkbox"]):focus) nav {
+    display: none;
+  }
+}
+
+@keyframes page {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  main {
+    animation: none;
+  }
+}
+
+/* --- a finger, not a mouse ------------------------------------------------------- */
+
+@media (pointer: coarse) {
+  :root {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  h1,
+  h2,
+  button,
+  .list {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  main {
+    overscroll-behavior: contain;
+  }
+
+  .remove {
+    width: 44px;
+    height: 44px;
+    margin-right: -12px;
+  }
+
+  .remove::before {
+    inset: 13px;
+  }
+
+  .list a:active,
+  .list label:active {
+    opacity: 0.6;
+  }
+}
+
+/* --- iPhone: large titles, round checks, a bar that lets the page through ---------- */
+
+[data-platform="ios"] h1 {
+  font-size: 34px;
+  font-weight: 700;
+}
+
+[data-platform="ios"] h2 {
+  font-size: 13px;
+  font-weight: 400;
+  text-transform: uppercase;
+}
+
+[data-platform="ios"] .list {
+  border-radius: 12px;
+}
+
+[data-platform="ios"] .list > * + *::before {
+  border-top-width: 0.5px;
+}
+
+[data-platform="ios"] .list li:has([type="checkbox"]) + li::before {
+  left: 54px; /* under the text, not under the check */
+}
+
+[data-platform="ios"] input[type="checkbox"] {
+  width: 24px;
+  height: 24px;
+  border-width: 1.5px;
+  border-radius: 50%;
+}
+
+[data-platform="ios"] input:not([type="checkbox"]) {
+  border: 0;
+}
+
+[data-platform="ios"] .composer input,
+[data-platform="ios"] .composer button {
+  height: 40px;
+}
+
+[data-platform="ios"] .composer button {
+  width: 40px;
+}
+
+@media (max-width: 600px) {
+  [data-platform="ios"] main {
+    padding-top: calc(env(safe-area-inset-top) + 12px);
+    /* the page goes on behind the tabs */
+    padding-bottom: calc(env(safe-area-inset-bottom) + 72px);
+  }
+
+  [data-platform="ios"] nav {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    padding: 5px 0 env(safe-area-inset-bottom);
+    border-top-width: 0.5px;
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+  }
+
+  [data-platform="ios"] nav a {
+    font-size: 10px;
+  }
+
+  [data-platform="ios"] .composer {
+    bottom: 0;
+    margin-bottom: 0;
+    background: none;
+  }
+
+  [data-platform="ios"] .composer input {
+    box-shadow: 0 1px 8px rgba(0, 0, 0, 0.12);
+  }
+
+  [data-platform="ios"] .app:has(input:not([type="checkbox"]):focus) main {
+    padding-bottom: 12px;
+  }
+}
+
+/* --- Android: Material 3 ------------------------------------------------------------ */
+
+[data-platform="android"] h1 {
+  margin-top: 16px;
+  font-size: 32px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+[data-platform="android"] h2 {
+  color: var(--accent);
+  font-size: 14px;
+}
+
+[data-platform="android"] button:not(.remove) {
+  border-radius: 999px;
+  font-weight: 500;
+}
+
+[data-platform="android"] input:not([type="checkbox"]) {
+  border: 0;
+  border-radius: 999px;
+  padding: 0 20px;
+}
+
+[data-platform="android"] input[type="checkbox"] {
+  border-radius: 3px;
+}
+
+/* lines apart, with small corners between them */
+[data-platform="android"] .list {
+  display: grid;
+  gap: 2px;
+  border-radius: 20px;
+  background: none;
+}
+
+[data-platform="android"] .list > * {
+  border-radius: 4px;
+  background: var(--card);
+}
+
+@media (max-width: 600px) {
+  [data-platform="android"] nav {
+    padding: 10px 8px 12px;
+    border: 0;
+  }
+
+  [data-platform="android"] nav a {
+    gap: 4px;
+  }
+
+  [data-platform="android"] nav a[aria-current="page"] {
+    color: var(--text);
+  }
+
+  /* a pill behind the icon of the page */
+  [data-platform="android"] nav .icon {
+    box-sizing: content-box;
+    padding: 4px 20px;
+    border-radius: 16px;
+    transition: background 0.2s;
+  }
+
+  [data-platform="android"] nav a[aria-current="page"] .icon {
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
+  }
+}
+
+/* --- icons: they take the color of the text ------------------------------------------ */
+
+.icon {
+  display: grid;
+  width: 18px;
+  height: 18px;
+}
+
+.icon::before {
+  content: "";
+  background: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+}
+
+@media (max-width: 600px) {
+  .icon {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+.icon.home {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z'/%3E%3C/svg%3E");
+}
+
+.icon.tasks {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l1.5 1.5L8 5M4 13l1.5 1.5L8 12M4 20l1.5 1.5L8 19M12 6h8M12 13h8M12 20h8'/%3E%3C/svg%3E");
+}
+
+.icon.settings {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h8M18 7h2M4 17h2M12 17h8M15 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6M9 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6'/%3E%3C/svg%3E");
+}

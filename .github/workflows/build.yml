@@ -1,0 +1,140 @@
+# Made by Pywui Studio, https://pywui-hub.vercel.app/studio: its Build button starts this. It is yours
+# to change. "Run workflow" in the Actions tab starts it too.
+name: Build
+run-name: ${{ inputs.title }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      systems:
+        description: What to build for, with commas between
+        default: windows,macos,linux,android
+      title:
+        description: The name of this run
+        default: Build
+
+permissions: { contents: read }
+concurrency: build
+
+defaults:
+  run: { shell: bash }
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      computers: ${{ steps.plan.outputs.computers }}
+    steps:
+      - id: plan
+        env: { SYSTEMS: "${{ inputs.systems }}" }
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json, os
+          known = {
+              "windows": ("windows-2022", "nsis"),
+              "macos": ("macos-15", "app,dmg"),
+              "macos-intel": ("macos-15-intel", "app,dmg"),
+              "linux": ("ubuntu-22.04", "appimage,deb"),
+          }
+          # the names that `pywui ci collect` knows
+          names = {"windows": "windows-x86_64", "macos": "macos-aarch64", "macos-intel": "macos-x86_64", "linux": "linux-x86_64"}
+          asked = [s.strip() for s in os.environ["SYSTEMS"].split(",")]
+          print("computers=" + json.dumps([{"system": s, "name": names[s], "os": o, "bundles": b} for s, (o, b) in known.items() if s in asked]))
+          PY
+
+  computer:
+    needs: plan
+    if: needs.plan.outputs.computers != '[]'
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { include: "${{ fromJSON(needs.plan.outputs.computers) }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: The libraries of Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libwebkit2gtk-4.1-0 libgtk-3-0
+      - name: Packages for the page
+        run: npm install --no-audit --no-fund
+      - name: Packages for Python
+        run: uv sync
+      - name: Build the app
+        run: uv run pywui build -b "${{ matrix.bundles }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            target/bundle/*/*.dmg
+            target/bundle/*/*.AppImage
+            target/bundle/*/*.deb
+            target/bundle/*/*-setup.exe
+          if-no-files-found: error
+          retention-days: 3
+
+  android:
+    if: contains(format(',{0},', inputs.systems), ',android,')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # always the same key, or phones refuse the update
+      ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+      PYWUI_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      PYWUI_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      PYWUI_ANDROID_KEY_ALIAS: upload
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      # the build imports the app, to write its TypeScript client
+      - name: The libraries of Linux
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libwebkit2gtk-4.1-0 libgtk-3-0
+      - name: Packages for the page
+        run: npm install --no-audit --no-fund
+      - name: Packages for Python
+        run: uv sync
+      - name: Build the app
+        run: |
+          mkdir android
+          if [ -z "$ANDROID_KEYSTORE" ]; then
+            echo "::warning::no secret ANDROID_KEYSTORE: a test APK, that cannot be updated"
+            uv run pywui android build --apk --debug
+          else
+            export PYWUI_ANDROID_KEYSTORE="$RUNNER_TEMP/app.keystore"
+            echo "$ANDROID_KEYSTORE" | base64 --decode > "$PYWUI_ANDROID_KEYSTORE"
+            uv run pywui android build        # the .aab, for Google Play
+            uv run pywui android build --apk  # to install it directly
+          fi
+          find src-android/app/build/outputs \( -name "*.apk" -o -name "*.aab" \) -exec cp {} android/ \;
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: android/*
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    # what was built is published, also when another system failed
+    if: ${{ !cancelled() && (needs.computer.result == 'success' || needs.computer.result == 'failure' || needs.android.result == 'success') }}
+    needs: [computer, android]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/download-artifact@v4
+        with: { path: built }
+      - name: Publish the files
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          uvx "pywui-cli>=0.17.0" ci collect built release
+          version=$(python3 -c 'import glob, tomllib; print(tomllib.load(open(glob.glob("src-python/*/app.toml")[0], "rb"))["version"])')
+          gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" --notes "Built by Pywui Studio." || true
+          gh release upload "v$version" release/* --clobber

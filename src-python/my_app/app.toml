@@ -1,0 +1,37 @@
+# App config, shipped inside the Python package.
+productName = "my-app"
+version = "0.1.0"
+identifier = "com.my-app.app"
+
+[build]
+# relative to this file: the built frontend ships inside the Python package
+frontendDist = "./frontend"
+devUrl = "http://localhost:1420"
+beforeDevCommand = "npm run dev -- --port 1420 --strictPort"
+beforeBuildCommand = "npm run build -- --outDir src-python/my_app/frontend --emptyOutDir"
+
+[[app.windows]]
+title = "my-app"
+width = 800
+height = 600
+
+# What the built page may load: its own files, the calls to Python (ipc:) and the
+# files of `convertFileSrc()` (asset:). A script injected into the page (e.g. through
+# displayed HTML) cannot run or send data elsewhere. Add the sites you load, e.g.
+# `img-src 'self' https://i.ytimg.com`. See https://pywui.vercel.app/guide/security
+[app.security]
+csp = "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: blob: asset: http://asset.localhost; media-src 'self' blob: asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+
+[bundle]
+icon = ["icons/icon.png", "icons/icon.ico"]
+
+# Built-in plugins: one `[plugins.<name>]` table each enables it (and grants its
+# default permissions); keys inside the table configure it. Available: autostart,
+# clipboard-manager, deep-link, dialog, fs, global-shortcut, http, notification,
+# opener, os, persisted-scope, positioner, process, shell, single-instance, updater,
+# upload, websocket, window-state.
+[plugins.opener]
+
+# Keeps the errors of the app on the device, to understand them later. Nothing is sent:
+# https://pywui.vercel.app/guide/reports
+[plugins.reports]

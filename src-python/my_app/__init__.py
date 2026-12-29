@@ -1,0 +1,94 @@
+"""my-app: an app for computers and phones, built with pywui."""
+
+import platform
+from datetime import datetime
+
+from anyio import sleep
+from pydantic import BaseModel, RootModel
+from pywui.store import Store
+from pywui import AppHandle, Commands, Emitter, JavaScriptChannelId, WebviewWindow, run
+
+# finds app.toml next to this file and adds the commands of its Python plugins
+commands = Commands()
+store = Store()  # a small file in the data folder of the app
+
+
+# --- frontend -> Python: commands --------------------------------------------
+
+
+class Person(BaseModel):
+    name: str
+
+
+@commands.command()
+async def greet(body: Person) -> str:
+    """`pyInvoke("greet", { name })`. Hot reloaded by `pywui dev`: edit and save."""
+    return f"Hello, {body.name}! You've been greeted from Python!"
+
+
+class Task(BaseModel):
+    text: str
+    done: bool = False
+
+
+class TaskList(BaseModel):
+    tasks: list[Task] = []
+
+
+@commands.command()
+async def load_tasks(app_handle: AppHandle) -> TaskList:
+    """The tasks saved the last time."""
+    return TaskList(tasks=store.get(app_handle, "tasks.json", "tasks") or [])
+
+
+@commands.command()
+async def save_tasks(body: TaskList, app_handle: AppHandle) -> None:
+    """Keep the tasks for the next time."""
+    store.set(app_handle, "tasks.json", "tasks", body.model_dump()["tasks"])
+
+
+class About(BaseModel):
+    system: str
+    python: str
+
+
+@commands.command()
+async def about() -> About:
+    """Where the app runs: the same code on a computer and on a phone."""
+    system = platform.system().replace("Darwin", "macOS")
+    return About(system=system, python=platform.python_version())
+
+
+# --- Python -> frontend: streaming through a channel -------------------------
+
+Progress = RootModel[int]
+
+
+@commands.command()
+async def count(
+    body: JavaScriptChannelId[Progress], webview_window: WebviewWindow
+) -> None:
+    """`pyInvoke("count", new Channel(onProgress))`: pushes values while running."""
+    channel = body.channel_on(webview_window.as_ref_webview())
+    for i in range(1, 11):
+        channel.send_model(Progress(i))
+        await sleep(0.2)
+
+
+# --- Python -> frontend: events from a background task -----------------------
+
+
+class Tick(BaseModel):
+    time: str
+
+
+async def ticker(app_handle: AppHandle) -> None:
+    """Background task: emits a `tick` event every second (`listen("tick", ...)` in JS)."""
+    while True:
+        Emitter.emit(app_handle, "tick", Tick(time=datetime.now().strftime("%H:%M:%S")))
+        await sleep(1)
+
+
+def main() -> int:
+    """Run the app until its window closes; background tasks are then cancelled."""
+    return run(commands, background=[ticker])
