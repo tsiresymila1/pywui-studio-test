@@ -124,14 +124,19 @@ jobs:
           mkdir android
           if [ -z "$ANDROID_KEYSTORE" ]; then
             echo "::warning::no secret ANDROID_KEYSTORE: a test APK, that cannot be updated"
-            uv run pywui android build --apk --debug
+            # as small as the real one, but signed with a key that nobody keeps
+            export PYWUI_ANDROID_KEYSTORE="$RUNNER_TEMP/test.keystore" PYWUI_ANDROID_KEYSTORE_PASSWORD=only-to-try PYWUI_ANDROID_KEY_PASSWORD=only-to-try
+            keytool -genkeypair -keystore "$PYWUI_ANDROID_KEYSTORE" -storepass only-to-try -alias upload -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Test"
+            uv run pywui android build --apk
+            # `ci collect` calls it a test because of this name
+            find src-android/app/build/outputs -name "*.apk" -exec cp {} android/app-debug.apk \;
           else
             export PYWUI_ANDROID_KEYSTORE="$RUNNER_TEMP/app.keystore"
             echo "$ANDROID_KEYSTORE" | base64 --decode > "$PYWUI_ANDROID_KEYSTORE"
             uv run pywui android build        # the .aab, for Google Play
             uv run pywui android build --apk  # to install it directly
+            find src-android/app/build/outputs \( -name "*.apk" -o -name "*.aab" \) -exec cp {} android/ \;
           fi
-          find src-android/app/build/outputs \( -name "*.apk" -o -name "*.aab" \) -exec cp {} android/ \;
       # at once: nobody waits for the slowest system
       - name: Publish the files
         env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
