@@ -52,20 +52,25 @@ jobs:
       fail-fast: false
       matrix: { include: "${{ fromJSON(needs.plan.outputs.computers) }}" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7
         with: { node-version: 22 }
       - name: The libraries of Linux
         if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libwebkit2gtk-4.1-0 libgtk-3-0
+        timeout-minutes: 10
+        run: |
+          # a mirror that doesn't answer is given up, and asked again
+          echo 'Acquire::Retries "3"; Acquire::http::Timeout "20"; Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/99patience > /dev/null
+          for i in 1 2 3; do sudo timeout 90 apt-get update -q && break; sleep 5; done
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0
       - name: Packages for the page
         run: npm install --no-audit --no-fund
       - name: Packages for Python
         run: uv sync
       - name: Build the app
         run: uv run pywui build -b "${{ matrix.bundles }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
           path: |
@@ -87,15 +92,20 @@ jobs:
       PYWUI_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       PYWUI_ANDROID_KEY_ALIAS: upload
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7
         with: { node-version: 22 }
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 17 }
       # the build imports the app, to write its TypeScript client
       - name: The libraries of Linux
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libwebkit2gtk-4.1-0 libgtk-3-0
+        timeout-minutes: 10
+        run: |
+          # a mirror that doesn't answer is given up, and asked again
+          echo 'Acquire::Retries "3"; Acquire::http::Timeout "20"; Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/99patience > /dev/null
+          for i in 1 2 3; do sudo timeout 90 apt-get update -q && break; sleep 5; done
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0
       - name: Packages for the page
         run: npm install --no-audit --no-fund
       - name: Packages for Python
@@ -113,7 +123,7 @@ jobs:
             uv run pywui android build --apk  # to install it directly
           fi
           find src-android/app/build/outputs \( -name "*.apk" -o -name "*.aab" \) -exec cp {} android/ \;
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: android
           path: android/*
@@ -127,9 +137,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/download-artifact@v8
         with: { path: built }
       - name: Publish the files
         env: { GH_TOKEN: "${{ github.token }}" }
